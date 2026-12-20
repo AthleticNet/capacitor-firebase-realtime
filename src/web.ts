@@ -1,21 +1,24 @@
 import { WebPlugin } from '@capacitor/core';
 
-import type { CapacitorFirebaseRealtimePlugin } from './definitions';
+import type { CapacitorFirebaseRealtimePlugin, InitializeResult } from './definitions';
 
+/**
+ * On the web, use the Firebase JS SDK directly; this plugin is native-only.
+ */
 export class CapacitorFirebaseRealtimeWeb extends WebPlugin implements CapacitorFirebaseRealtimePlugin {
-  async  signOut(): Promise<null> {
-    return null;
+  async signOut(): Promise<void> {
+    return;
   }
-  async initialize(options: { signedInUserId: number }): Promise<{ signedIn: boolean }>{
-    JSON.stringify(options);
+
+  async initialize(): Promise<InitializeResult> {
     return { signedIn: false };
   }
-  async signInWithCustomToken(options: { token: string }): Promise<null>{
-    JSON.stringify(options);
-    return null;
-  }
-  async updateChildren(options: { path: string, data: any }): Promise<null>{
-    throw('CapacitorFirebaseRealtimeWeb.updateChildren: Web version has not been implemented ' + JSON.stringify(options));
+
+  async signInWithCustomToken(): Promise<void> {
+    return;
   }
 
+  async updateChildren(): Promise<void> {
+    throw this.unimplemented('updateChildren is not implemented on web. Use the Firebase JS SDK.');
+  }
 }
