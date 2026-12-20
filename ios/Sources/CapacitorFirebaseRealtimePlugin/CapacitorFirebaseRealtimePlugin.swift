@@ -19,43 +19,49 @@ public class CapacitorFirebaseRealtimePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updateChildren", returnType: CAPPluginReturnPromise)
     ]
     private var ref: DatabaseReference!
+    private static var databaseConfigured = false
 
     override public func load() {
         if FirebaseApp.app() == nil {
             FirebaseApp.configure()
         }
-        ref = Database.database().reference()
+        let database = Database.database()
+        if !Self.databaseConfigured {
+            // Keep queued writes on disk while offline, as on Android. Firebase throws if this
+            // is set after the database is first used, so set it only once per process.
+            database.isPersistenceEnabled = true
+            Self.databaseConfigured = true
+        }
+        ref = database.reference()
     }
 
     @objc func signOut(_ call: CAPPluginCall) {
         do {
             try Auth.auth().signOut()
             call.resolve()
-        } catch let signOutError as NSError {
-            print("Error signing out: %@", signOutError)
-            call.reject(signOutError.localizedDescription, nil, signOutError)
+        } catch {
+            call.reject("Error signing out: \(error.localizedDescription)", nil, error)
         }
     }
 
     @objc func initialize(_ call: CAPPluginCall) {
         let signedInUserId = call.getInt("signedInUserId") ?? 0
-        let currentUser = Auth.auth().currentUser
-        var firebaseUserId = Int(currentUser?.uid ?? "0") ?? 0
-        if firebaseUserId > 0 && signedInUserId != firebaseUserId {
-            print("CapFire userId mismatch")
-            signOut(call)
-            firebaseUserId = 0
+        let firebaseUserId = Auth.auth().currentUser.flatMap { Int($0.uid) } ?? 0
+        if firebaseUserId > 0 && firebaseUserId != signedInUserId {
+            CAPLog.print("CapacitorFirebaseRealtime: Firebase user does not match, signing out")
+            try? Auth.auth().signOut()
         }
-        call.resolve(["signedIn": firebaseUserId])
+        call.resolve(["signedIn": firebaseUserId > 0 && firebaseUserId == signedInUserId])
     }
 
     @objc func signInWithCustomToken(_ call: CAPPluginCall) {
-        let token = call.getString("token") ?? ""
-
+        guard let token = call.getString("token"), !token.isEmpty else {
+            call.reject("Must provide a token")
+            return
+        }
         Auth.auth().signIn(withCustomToken: token) { _, error in
             if let error = error {
-                print("Error signIn withCustomToken: \(error).")
-                call.reject("Error signIn withCustomToken: \(error).")
+                call.reject("signInWithCustomToken failed: \(error.localizedDescription)", nil, error)
             } else {
                 call.resolve()
             }
@@ -63,15 +69,18 @@ public class CapacitorFirebaseRealtimePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func updateChildren(_ call: CAPPluginCall) {
-        let path = call.getString("path") ?? ""
+        guard let path = call.getString("path") else {
+            call.reject("Must provide a path")
+            return
+        }
         guard let data = call.getAny("data") as? [AnyHashable: Any] else {
             call.reject("Must provide a data object")
             return
         }
-        ref.child(path).updateChildValues(data) { (error: Error?, _: DatabaseReference) in
+        let target = path.isEmpty ? ref! : ref.child(path)
+        target.updateChildValues(data) { error, _ in
             if let error = error {
-                print("Data could not be saved: \(error).")
-                call.reject("Data could not be saved: \(error).")
+                call.reject("updateChildren failed: \(error.localizedDescription)", nil, error)
             } else {
                 call.resolve()
             }

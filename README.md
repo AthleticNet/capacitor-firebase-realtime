@@ -15,7 +15,7 @@ Both Swift Package Manager and CocoaPods are supported.
 
 - **Swift Package Manager** (default for Capacitor 6+ apps): `npx cap sync ios` adds the
   `AthleticCapacitorFirebaseRealtime` package to your app's `CapApp-SPM` package automatically.
-  Depends on `firebase-ios-sdk` 11.6 through 12.x.
+  Depends on `firebase-ios-sdk` 11.6 through 13.x.
 - **CocoaPods**: `npx cap sync ios` adds the `AthleticCapacitorFirebaseRealtime` pod to your
   Podfile. It depends on the `FirebaseAuth` and `FirebaseDatabase` pods and is built as a static
   framework.
@@ -31,6 +31,8 @@ Your app must include its own `GoogleService-Info.plist`; the plugin calls
 * [`initialize(...)`](#initialize)
 * [`signInWithCustomToken(...)`](#signinwithcustomtoken)
 * [`updateChildren(...)`](#updatechildren)
+* [Interfaces](#interfaces)
+* [Type Aliases](#type-aliases)
 
 </docgen-index>
 
@@ -40,10 +42,10 @@ Your app must include its own `GoogleService-Info.plist`; the plugin calls
 ### signOut()
 
 ```typescript
-signOut() => Promise<null>
+signOut() => Promise<void>
 ```
 
-**Returns:** <code>Promise&lt;null&gt;</code>
+Sign the native Firebase Auth user out.
 
 --------------------
 
@@ -51,14 +53,19 @@ signOut() => Promise<null>
 ### initialize(...)
 
 ```typescript
-initialize(options: { signedInUserId: number; }) => Promise<{ signedIn: boolean; }>
+initialize(options: InitializeOptions) => Promise<InitializeResult>
 ```
 
-| Param         | Type                                     |
-| ------------- | ---------------------------------------- |
-| **`options`** | <code>{ signedInUserId: number; }</code> |
+Check the native Firebase Auth session against the signed-in Athletic.net user.
 
-**Returns:** <code>Promise&lt;{ signedIn: boolean; }&gt;</code>
+If Firebase is signed in as a different user, it is signed out first.
+When `signedIn` is `false`, call `signInWithCustomToken`.
+
+| Param         | Type                                                            |
+| ------------- | --------------------------------------------------------------- |
+| **`options`** | <code><a href="#initializeoptions">InitializeOptions</a></code> |
+
+**Returns:** <code>Promise&lt;<a href="#initializeresult">InitializeResult</a>&gt;</code>
 
 --------------------
 
@@ -66,14 +73,15 @@ initialize(options: { signedInUserId: number; }) => Promise<{ signedIn: boolean;
 ### signInWithCustomToken(...)
 
 ```typescript
-signInWithCustomToken(options: { token: string; }) => Promise<null>
+signInWithCustomToken(options: SignInWithCustomTokenOptions) => Promise<void>
 ```
 
-| Param         | Type                            |
-| ------------- | ------------------------------- |
-| **`options`** | <code>{ token: string; }</code> |
+Sign in to Firebase Auth with a custom token minted by the server.
+Replaces any Firebase user that is already signed in.
 
-**Returns:** <code>Promise&lt;null&gt;</code>
+| Param         | Type                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------- |
+| **`options`** | <code><a href="#signinwithcustomtokenoptions">SignInWithCustomTokenOptions</a></code> |
 
 --------------------
 
@@ -81,15 +89,61 @@ signInWithCustomToken(options: { token: string; }) => Promise<null>
 ### updateChildren(...)
 
 ```typescript
-updateChildren(options: { path: string; data: any; }) => Promise<null>
+updateChildren(options: UpdateChildrenOptions) => Promise<void>
 ```
 
-| Param         | Type                                      |
-| ------------- | ----------------------------------------- |
-| **`options`** | <code>{ path: string; data: any; }</code> |
+Update several children at `path` in one atomic write.
 
-**Returns:** <code>Promise&lt;null&gt;</code>
+Resolves once the Realtime Database has committed the write, and rejects
+if it fails (for example, when security rules deny it). A key can be a
+deeper relative path, and a `null` value deletes that child.
+
+| Param         | Type                                                                    |
+| ------------- | ----------------------------------------------------------------------- |
+| **`options`** | <code><a href="#updatechildrenoptions">UpdateChildrenOptions</a></code> |
 
 --------------------
+
+
+### Interfaces
+
+
+#### InitializeResult
+
+| Prop           | Type                 | Description                                                         |
+| -------------- | -------------------- | ------------------------------------------------------------------- |
+| **`signedIn`** | <code>boolean</code> | `true` when Firebase Auth is already signed in as `signedInUserId`. |
+
+
+#### InitializeOptions
+
+| Prop                 | Type                | Description                                                                        |
+| -------------------- | ------------------- | ---------------------------------------------------------------------------------- |
+| **`signedInUserId`** | <code>number</code> | The signed-in Athletic.net user ID. The Firebase Auth UID is expected to match it. |
+
+
+#### SignInWithCustomTokenOptions
+
+| Prop        | Type                | Description                     |
+| ----------- | ------------------- | ------------------------------- |
+| **`token`** | <code>string</code> | The Firebase custom auth token. |
+
+
+#### UpdateChildrenOptions
+
+| Prop       | Type                                                             | Description                                                           |
+| ---------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **`path`** | <code>string</code>                                              | The database path to update, from the root, such as `/prod/user/123`. |
+| **`data`** | <code><a href="#record">Record</a>&lt;string, unknown&gt;</code> | The children to set under `path`, keyed by relative path.             |
+
+
+### Type Aliases
+
+
+#### Record
+
+Construct a type with a set of properties K of type T
+
+<code>{ [P in K]: T; }</code>
 
 </docgen-api>
