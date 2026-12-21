@@ -6,9 +6,11 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.FirebaseDatabase;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,7 +60,7 @@ public class CapacitorFirebaseRealtimePlugin extends Plugin {
     public void signInWithCustomToken(PluginCall call) {
         String token = call.getString("token");
         if (token == null || token.isEmpty()) {
-            call.reject("Must provide a token");
+            call.reject("Must provide a token", ErrorCode.INVALID_ARGUMENT);
             return;
         }
 
@@ -67,7 +69,7 @@ public class CapacitorFirebaseRealtimePlugin extends Plugin {
                 call.resolve();
             } else {
                 Log.w(TAG, "signInWithCustomToken failed", task.getException());
-                call.reject("signInWithCustomToken failed", task.getException());
+                call.reject("signInWithCustomToken failed", authErrorCode(task.getException()), task.getException());
             }
         });
     }
@@ -83,11 +85,11 @@ public class CapacitorFirebaseRealtimePlugin extends Plugin {
         String path = call.getString("path");
         JSObject data = call.getObject("data");
         if (path == null) {
-            call.reject("Must provide a path");
+            call.reject("Must provide a path", ErrorCode.INVALID_ARGUMENT);
             return;
         }
         if (data == null) {
-            call.reject("Must provide a data object");
+            call.reject("Must provide a data object", ErrorCode.INVALID_ARGUMENT);
             return;
         }
 
@@ -95,7 +97,7 @@ public class CapacitorFirebaseRealtimePlugin extends Plugin {
         try {
             update = toMap(data);
         } catch (JSONException e) {
-            call.reject("Invalid data object", e);
+            call.reject("Invalid data object", ErrorCode.INVALID_ARGUMENT, e);
             return;
         }
 
@@ -104,9 +106,54 @@ public class CapacitorFirebaseRealtimePlugin extends Plugin {
                 call.resolve();
             } else {
                 Log.w(TAG, "updateChildren failed: " + databaseError.getMessage());
-                call.reject("updateChildren failed: " + databaseError.getMessage(), databaseError.toException());
+                call.reject(
+                    "updateChildren failed: " + databaseError.getMessage(),
+                    databaseErrorCode(databaseError),
+                    databaseError.toException()
+                );
             }
         });
+    }
+
+    /** The `code` values in `FirebaseRealtimeErrorCode` (src/definitions.ts). */
+    private static final class ErrorCode {
+
+        static final String INVALID_ARGUMENT = "INVALID_ARGUMENT";
+        static final String PERMISSION_DENIED = "PERMISSION_DENIED";
+        static final String UNAVAILABLE = "UNAVAILABLE";
+        static final String WRITE_CANCELED = "WRITE_CANCELED";
+        static final String NETWORK_ERROR = "NETWORK_ERROR";
+        static final String INVALID_TOKEN = "INVALID_TOKEN";
+        static final String UNKNOWN = "UNKNOWN";
+    }
+
+    private static String databaseErrorCode(DatabaseError error) {
+        switch (error.getCode()) {
+            case DatabaseError.PERMISSION_DENIED:
+                return ErrorCode.PERMISSION_DENIED;
+            case DatabaseError.UNAVAILABLE:
+                return ErrorCode.UNAVAILABLE;
+            case DatabaseError.WRITE_CANCELED:
+                return ErrorCode.WRITE_CANCELED;
+            case DatabaseError.NETWORK_ERROR:
+            case DatabaseError.DISCONNECTED:
+                return ErrorCode.NETWORK_ERROR;
+            default:
+                return ErrorCode.UNKNOWN;
+        }
+    }
+
+    private static String authErrorCode(Exception error) {
+        if (error instanceof FirebaseNetworkException) {
+            return ErrorCode.NETWORK_ERROR;
+        }
+        if (error instanceof FirebaseAuthException) {
+            String code = ((FirebaseAuthException) error).getErrorCode();
+            if ("ERROR_INVALID_CUSTOM_TOKEN".equals(code) || "ERROR_CUSTOM_TOKEN_MISMATCH".equals(code)) {
+                return ErrorCode.INVALID_TOKEN;
+            }
+        }
+        return ErrorCode.UNKNOWN;
     }
 
     private int getFirebaseUserId() {
